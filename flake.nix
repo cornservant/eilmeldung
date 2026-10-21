@@ -20,6 +20,7 @@
           aws-lc,
           sqlite,
           tzdata,
+          mold,
         }:
 
         rustPlatform.buildRustPackage rec {
@@ -29,6 +30,7 @@
 
           nativeBuildInputs = [
             pkg-config
+            mold
           ];
 
           buildInputs = [
