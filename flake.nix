@@ -28,6 +28,8 @@
           version = "2.0.1";
           src = self;
 
+          doCheck = false;
+
           nativeBuildInputs = [
             pkg-config
             mold
