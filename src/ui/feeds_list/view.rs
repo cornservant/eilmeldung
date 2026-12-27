@@ -420,25 +420,37 @@ impl FeedListViewData {
                 .collect::<Vec<&FeedOrCategory>>();
 
             for child in child_categories {
-                children.push(match child {
-                    FeedOrCategory::Category(category_id) => {
-                        let child_category = model_data
-                            .category_for_category_id()
-                            .get(category_id)
-                            .unwrap();
-                        self.map_category_to_tree_item(
-                            config,
-                            child_category,
-                            model_data,
-                            search_term,
-                        )
-                    }
+                let tree_item = match child {
+                    FeedOrCategory::Category(category_id) => model_data
+                        .category_for_category_id()
+                        .get(category_id)
+                        .map(|child_category| {
+                            self.map_category_to_tree_item(
+                                config,
+                                child_category,
+                                model_data,
+                                search_term,
+                            )
+                        })
+                        .or_else(|| {
+                            log::warn!("Could not find category {}", category_id);
+                            None
+                        }),
 
-                    FeedOrCategory::Feed(feed_id) => {
-                        let feed = model_data.feed_map().get(feed_id).unwrap();
-                        self.map_feed_to_tree_item(config, feed, model_data, search_term)
-                    }
-                });
+                    FeedOrCategory::Feed(feed_id) => model_data
+                        .feed_map()
+                        .get(feed_id)
+                        .map(|feed| {
+                            self.map_feed_to_tree_item(config, feed, model_data, search_term)
+                        })
+                        .or_else(|| {
+                            log::warn!("Could not find feed {}", feed_id);
+                            None
+                        }),
+                };
+                if let Some(tree_item) = tree_item {
+                    children.push(tree_item);
+                }
             }
         }
 
