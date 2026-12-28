@@ -55,10 +55,16 @@ impl Key {
             _ => {
                 if let Some(first_char) = s.chars().next()
                     && first_char != ' '
+                    && first_char != '\t'
                 {
+                    if s.chars().count() > 1 {
+                        log::warn!("parsing key code {s:?} as character {first_char:?}");
+                    }
                     KeyCode::Char(first_char)
                 } else {
-                    return Err(color_eyre::Report::msg(format!("unable to parse key {s}")));
+                    return Err(color_eyre::Report::msg(format!(
+                        "unable to parse key code {s:?}"
+                    )));
                 }
             }
         })
@@ -69,25 +75,18 @@ impl FromStr for Key {
     type Err = color_eyre::Report;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let chars = s.chars().collect::<Vec<_>>();
-        if s.len() > 2 && chars[1] == '-' && chars[2] != ' ' {
-            let mut chars = chars.into_iter();
-            let prefix = chars.next().unwrap(); // <- safe as s.len()>2
-            chars.next(); // skip -
-
-            let key = Key::parse_key_code(&chars.collect::<String>());
-
+        let key = if let Some((prefix @ ("C-" | "M-" | "S-"), rest)) = s.split_at_checked(2) {
+            let keycode = Key::parse_key_code(rest);
             match prefix {
-                'C' => Ok(key.map(Key::Ctrl)?),
-                'M' => Ok(key.map(Key::Alt)?),
-                'S' => Ok(key.map(Key::Shift)?),
-                _ => Err(color_eyre::Report::msg(format!(
-                    "unable to parse key from `{s}``"
-                ))),
+                "C-" => keycode.map(Key::Ctrl),
+                "M-" => keycode.map(Key::Alt),
+                "S-" => keycode.map(Key::Shift),
+                _ => unreachable!(),
             }
         } else {
-            Ok(Self::parse_key_code(s).map(Key::Just)?)
-        }
+            Self::parse_key_code(s).map(Key::Just)
+        };
+        key.map_err(|_| color_eyre::Report::msg(format!("unable to parse key from {s:?}")))
     }
 }
 
@@ -295,5 +294,25 @@ mod tests {
             key(KeyCode::Down, KeyModifiers::SHIFT),
             Key::Shift(KeyCode::Down)
         );
+    }
+
+    #[test]
+    fn key_from_str() {
+        #[derive(Debug)]
+        #[allow(dead_code)]
+        struct KeyParseTest<'a> {
+            input: &'a str,
+            result: color_eyre::Result<Key>,
+        }
+        let parse_results = [
+            "C-j", "M-K", "X-L", "S-h", "backtab", "tab", "a ", "unknown", " ", "\t", " t", "🦀",
+        ]
+        .into_iter()
+        .map(|input| KeyParseTest {
+            input,
+            result: Key::from_str(input),
+        })
+        .collect::<Vec<_>>();
+        insta::assert_debug_snapshot!(parse_results);
     }
 }
